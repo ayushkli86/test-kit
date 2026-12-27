@@ -3,9 +3,10 @@
 // Report data is untrusted: the views put every value in as text, and every link comes from buildRoute.
 import { TEST_TYPES, lastFinished, timeFacts, typeCell } from '../../../src/report/atlas.js';
 import { targetClass, targetState } from '../../../src/report/classify.js';
-import { TARGET_SCOPE_ARTIFACTS } from '../../../src/report/catalog.js';
+import { TARGET_SCOPE_ARTIFACTS, findingBasis } from '../../../src/report/catalog.js';
 import { MAP_COMPONENT_ID } from '../../../src/report/component.js';
 import { absoluteCoverage, absoluteFindings, pageContract, pageMap, styleguideResult } from '../../../src/report/page.js';
+import { ALL_VIEWPORTS, absoluteLines, catalogRows } from './check-model.js';
 import { allowlistRows, checkRow } from './evidence-model.js';
 import { liveLinkOf } from './live-link.js';
 import { ARTIFACTS, buildRoute } from './route.js';
@@ -88,15 +89,22 @@ function checkList(reportId, report, entry) {
 	});
 }
 
+// R10.65 item 2: the list holds absolute checks only. The catalog of an item also names a relative check with a finding.
+function absoluteCatalog(report, entry) {
+	const { fired, other } = catalogRows(report, entry, ALL_VIEWPORTS);
+	return { fired: fired.filter((row) => findingBasis(report, { checkId: row.id }) === 'absolute'), other };
+}
+
 // R8.6, R8.7: the sentences about the absolute checks. "No finding" stands only for a check that was measured. A result
 // that is not complete can still hold findings of the checks that ended (R9.10), so its sentence does not deny them.
 function checkSentences(report, entry, found) {
-	const { ran, unmeasured, unrecorded } = absoluteCoverage(report, entry);
+	const { ran, unmeasured, unrecorded, gaps } = absoluteCoverage(report, entry);
 	const name = ({ kind, viewportId, state }) => [TYPE_LABEL[kind] ?? kind, viewportId, state].filter(Boolean).join(' ');
 	const lines = [];
-	if (!found && ran) lines.push(unmeasured.length || unrecorded.length ? 'No finding in the absolute checks with a complete result.' : 'No finding of an absolute check on this page in this run.');
-	if (!found && !ran && !unmeasured.length && !unrecorded.length) lines.push('This run had no absolute check on this page.');
+	if (!found && ran) lines.push(unmeasured.length || unrecorded.length || gaps.length ? 'No finding in the absolute checks with a complete result.' : 'No finding of an absolute check on this page in this run.');
+	if (!found && !ran && !unmeasured.length && !unrecorded.length && !gaps.length) lines.push('This run had no absolute check on this page.');
 	if (unmeasured.length) lines.push(`Not complete, so findings can be absent from this list: ${unmeasured.map(name).join(', ')}.`);
+	for (const { viewportId, state, kinds } of gaps) lines.push(`${viewportId} has no result of ${kinds.map((kind) => TYPE_LABEL[kind] ?? kind).join(', ')}${state === 'complete' ? '' : `, and its measurement is ${state}`}, so findings can be absent from this list.`);
 	if (unrecorded.length) lines.push(`The report does not record which checks ran: ${unrecorded.map(name).join(', ')}.`);
 	return lines;
 }
@@ -123,6 +131,8 @@ export function pageView(history, id) {
 		hasMap: report.entries.some((item) => item.viewports.some((row) => row.components)),
 		structure,
 		tests: testsOf(reportId, report, entry), checks, checkNotes: checkSentences(report, entry, checks.length > 0), allowed: allowlistRows(report, entry.id),
+		// R10.65 item 2, R10.30: the state of each result and the checks of the catalog, over every viewport of the page.
+		results: absoluteLines(report, entry, ALL_VIEWPORTS), catalog: absoluteCatalog(report, entry),
 		time, timeText: timeText(time, { adjacent: reportId === ADJACENT }),
 		strip: strip(history, (other) => {
 			const item = pageOf(other, id);

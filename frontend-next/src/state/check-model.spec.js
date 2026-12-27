@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { absoluteLines, catalogRows } from './check-model.js';
+import { ALL_VIEWPORTS, absoluteLines, catalogRows } from './check-model.js';
 
 const check = (title, basis = 'absolute') => ({ basis, layer: 'package', title });
 const lint = (more = {}) => ({ state: 'complete', scope: { checks: ['no-alert'] }, result: { checks: 1, violations: false }, ...more });
@@ -10,11 +10,17 @@ const words = (report, target, viewport = 'desktop') => catalogRows(report, targ
 describe('the results of the absolute checks (R9.9, R8.7)', () => {
 	it('says what ran and what it found, for the item and for the viewport in view', () => {
 		const target = entry('home', { lint: lint() }, { a11y: lint({ result: { checks: 3, violations: true } }) });
-		expect(absoluteLines(target, 'desktop').map((line) => [line.key, line.text])).toEqual(expect.arrayContaining([['lint ', '1 check ran · no violation found'], ['a11y desktop', '3 checks ran · violations found']]));
-		expect(absoluteLines(target, null)).toHaveLength(1);
+		expect(absoluteLines(make([]), target, 'desktop').map((line) => [line.key, line.text])).toEqual(expect.arrayContaining([['lint ', '1 check ran · no violation found'], ['a11y desktop', '3 checks ran · violations found']]));
+		expect(absoluteLines(make([]), target, null)).toHaveLength(1);
+	});
+	it('shows every result of a report of one run, at its scope (R9.9)', () => {
+		const target = entry('home', { lint: lint() }, { content: lint(), behavior: lint({ state: 'failed' }) });
+		expect(absoluteLines(make([target], { subject: { runId: 'b' } }), target, 'desktop').map((line) => [line.label, line.text])).toEqual([
+			['Content · desktop', '1 check ran · no violation found'], ['Behavior · desktop', 'capture failed · 1 check ran'], ['Lint · whole item', '1 check ran · no violation found']]);
+		expect(absoluteLines(make([target], { pair: { kind: 'local-remote' } }), target, 'desktop').map((line) => line.label), 'a pair compares its content').toEqual(['Lint · whole item']);
 	});
 	it('never says that nothing was found when the result is not complete', () => {
-		const [line] = absoluteLines(entry('home', { lint: lint({ state: 'failed', diagnostic: 'Lint stopped.' }) }), 'desktop');
+		const [line] = absoluteLines(make([]), entry('home', { lint: lint({ state: 'failed', diagnostic: 'Lint stopped.' }) }), 'desktop');
 		expect(line).toMatchObject({ incomplete: true, diagnostic: 'Lint stopped.' });
 		expect(line.text).not.toContain('found');
 	});
@@ -45,6 +51,31 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 	it('says that a check has no complete result at another viewport (R8.7)', () => {
 		const home = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: lint({ state: 'failed' }) } }] };
 		expect(catalogRows(make([home]), home, 'desktop').other[0]).toMatchObject({ word: 'capture failed at another viewport · no finding at desktop', incomplete: true });
+	});
+	it('reads every viewport of a page at once (R10.65)', () => {
+		const home = (mobile, artifacts = {}) => ({ id: 'home', artifacts, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: mobile } }] });
+		const row = (page, findings = []) => catalogRows(make([page], { findings }), page, ALL_VIEWPORTS);
+		expect(row(home(lint())).other[0]).toMatchObject({ word: 'no finding', incomplete: false });
+		expect(row(home(lint({ state: 'failed' }))).other[0]).toMatchObject({ word: 'capture failed at mobile · no finding at desktop', incomplete: true });
+		expect(row(home(lint({ scope: undefined }))).other[0].word, 'a result that does not say what ran is never clean').toBe('no finding where the report says that it ran');
+		// A capture that failed before its checks leaves no result at the viewport.
+		expect(row(home(undefined)).other[0]).toMatchObject({ word: 'no result at mobile · no finding where it ran', incomplete: true });
+		expect(row(home(lint(), { lint: lint() })).other[0].word, 'a result of the whole item is not absent at a viewport').toBe('no finding');
+		expect(row(home(lint({ result: { checks: 0 } }))).other[0]).toMatchObject({ word: 'without an executed check at mobile · no finding at desktop', incomplete: true });
+		expect(row(home(lint({ scope: { checks: ['img-alt'] } }))).other.find((item) => item.id === 'no-alert'), 'a check outside `scope.checks` is not selected, and not lost (R9.10)').toMatchObject({ word: 'not selected at mobile · no finding where it ran', incomplete: false });
+		const two = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint(), content: lint() } }, { id: 'mobile', artifacts: { content: lint() } }] };
+		expect(row(two).other[0], 'two kinds select the check and one is lost').toMatchObject({ word: 'not every result at mobile · no finding where it ran', incomplete: true });
+		// One type leaves the check out at mobile. The other one ran it there, or is lost there.
+		const kinds = (mobile) => ({ ...two, viewports: [two.viewports[0], { id: 'mobile', artifacts: mobile }] });
+		const none = lint({ scope: { checks: ['img-alt'] } });
+		const noAlert = (page) => row(page).other.find((item) => item.id === 'no-alert');
+		expect(noAlert(kinds({ a11y: none, content: lint() }))).toMatchObject({ word: 'no finding', incomplete: false });
+		expect(noAlert(kinds({ a11y: none }))).toMatchObject({ word: 'no result at mobile · no finding where it ran', incomplete: true });
+		expect(noAlert(kinds({ a11y: none, content: none }))).toMatchObject({ word: 'not selected at mobile · no finding where it ran', incomplete: false });
+		expect(noAlert(home({ ...none, state: 'failed' })), 'a failed result says nothing about a check that it does not select').toMatchObject({ word: 'not selected at mobile · no finding where it ran', incomplete: false });
+		const finding = { id: 'f', targetId: 'home', viewportId: 'mobile', artifact: 'a11y', checkId: 'no-alert' };
+		expect(row(home(lint()), [finding]).fired[0].word, 'no viewport is an other one').toBe('1 finding');
+		expect(absoluteLines(make([]), home(lint(), { lint: lint() }), ALL_VIEWPORTS).map((line) => line.key).sort()).toEqual(['a11y desktop', 'a11y mobile', 'lint ']);
 	});
 	it('keeps the whole ID of a check', () => {
 		const ids = ['a', 'b'].map((end) => `${'x'.repeat(127)}${end}`);
@@ -96,5 +127,35 @@ describe('the checks of the catalog without a finding (R8.6, R8.7, R9.10)', () =
 		expect(catalogRows(make([home]), home, 'desktop').other[1]).toMatchObject({ id: 'img-alt', word: 'no result here', incomplete: true });
 		const bare = { ...home, artifacts: {} };
 		expect(catalogRows(make([bare]), bare, 'desktop').other, 'the cell in view selects no check at all').toMatchObject([{ id: 'img-alt', word: 'no result here' }]);
+		// R9.10: a result of the same type here that leaves the check out is not a lost one.
+		const left = { ...bare, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, bare.viewports[1]] };
+		expect(catalogRows(make([left]), left, 'desktop').other.find((row) => row.id === 'img-alt')).toMatchObject({ word: 'not selected here', incomplete: false });
+	});
+	it('names a result that a failed capture lost, with one viewport in view (R8.7)', () => {
+		const home = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: {} }] };
+		const finding = { id: 'f', targetId: 'home', viewportId: 'desktop', artifact: 'a11y', checkId: 'no-alert' };
+		const at = (viewportId, target = home, findings = []) => { const { fired, other } = catalogRows(make([target], { findings }), target, viewportId); return [...fired, ...other][0]; };
+		expect(at('desktop')).toMatchObject({ word: 'no result at another viewport · no finding at desktop', incomplete: true });
+		expect(at('mobile')).toMatchObject({ word: 'no result here', incomplete: true });
+		expect(at('desktop', home, [finding])).toMatchObject({ word: '1 finding · no result at another viewport', incomplete: true });
+		expect(at('mobile', home, [finding])).toMatchObject({ word: '1 finding · only at other viewports · no result here', incomplete: true });
+		const two = { ...home, viewports: [{ id: 'desktop', artifacts: { a11y: lint(), content: lint() } }, { id: 'mobile', artifacts: { content: lint() } }] };
+		expect(at('desktop', two)).toMatchObject({ word: 'not every result at another viewport · no finding at desktop', incomplete: true });
+		expect(at('mobile', two)).toMatchObject({ word: 'not every result here · no finding at mobile', incomplete: true });
+		// A result of the whole item that leaves the check out says nothing about a viewport.
+		const whole = { ...home, artifacts: { a11y: lint({ scope: { checks: ['img-alt'] } }) } };
+		expect(catalogRows(make([whole]), whole, 'mobile').other.find((row) => row.id === 'no-alert')).toMatchObject({ word: 'no result here', incomplete: true });
+	});
+	it('names a lost result next to an override and a type that leaves the check out (R8.13)', () => {
+		const home = { id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint(), content: lint() } }, { id: 'mobile', artifacts: { content: lint({ scope: { checks: ['img-alt'] } }) } }] };
+		const overrides = [{ checkId: 'no-alert', reason: 'Known', owner: 'web', scope: { artifacts: ['a11y'] } }];
+		expect(catalogRows(make([home], { overrides }), home, 'mobile').other.find((row) => row.id === 'no-alert')).toMatchObject({ word: 'switched off for Accessibility · not every result here · not selected here', incomplete: true });
+	});
+	it('marks a check incomplete when a failed result does not say what it selects (R9.10)', () => {
+		const home = (mobile) => ({ id: 'home', artifacts: {}, viewports: [{ id: 'desktop', artifacts: { a11y: lint() } }, { id: 'mobile', artifacts: { a11y: lint({ scope: undefined, ...mobile }) } }] });
+		for (const place of [ALL_VIEWPORTS, 'desktop']) for (const [mobile, incomplete] of [[{ state: 'failed' }, true], [{}, false]]) {
+			const page = home(mobile);
+			expect(catalogRows(make([page]), page, place).other[0]).toMatchObject({ id: 'no-alert', incomplete, word: expect[incomplete ? 'stringContaining' : 'stringMatching'](incomplete ? 'a result that is not complete does not say what it selects' : /^no finding( at desktop| where the report says that it ran)$/) });
+		}
 	});
 });
