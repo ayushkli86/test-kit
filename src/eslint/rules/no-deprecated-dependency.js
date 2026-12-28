@@ -60,11 +60,16 @@ export default {
 		return {
 			ImportDeclaration(node) {
 				const source = node.source.value;
-				if (Object.prototype.hasOwnProperty.call(deprecated, source)) {
+				// A file inside the package counts too: `tippy.js/dist/tippy.css`.
+				// An entry for that very file wins.
+				const name = Object.hasOwn(deprecated, source)
+					? source
+					: Object.keys(deprecated).find((key) => source.startsWith(`${key}/`));
+				if (name) {
 					context.report({
 						node,
 						messageId: "deprecated",
-						data: { source, reason: deprecated[source] },
+						data: { source, reason: deprecated[name] },
 					});
 				}
 			},

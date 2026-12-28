@@ -57,10 +57,17 @@ ruleTester.run('no-deprecated-dependency', plugin.rules['no-deprecated-dependenc
   valid: [
     { code: 'import x from "left-pad";' },
     { code: 'import x from "tippy.js";', options: [{ deprecated: { jquery: 'use the DOM' } }] },
+    // Another package whose name starts with the retired name.
+    { code: 'import x from "jquery-ui";' },
+    { code: 'import x from "tippy.js-react/headless";' },
   ],
   invalid: [
     { code: 'import tippy from "tippy.js";', errors: [{ messageId: 'deprecated', data: { source: 'tippy.js', reason: 'Tippy.js is archived. Use @floating-ui/dom + an x-tooltip directive.' } }] },
     { code: 'import $ from "jquery";', errors: [{ messageId: 'deprecated' }] },
+    // A file inside the retired package.
+    { code: 'import "tippy.js/dist/tippy.css";', errors: [{ messageId: 'deprecated', data: { source: 'tippy.js/dist/tippy.css', reason: 'Tippy.js is archived. Use @floating-ui/dom + an x-tooltip directive.' } }] },
+    // An entry for that very file wins over the package.
+    { code: 'import "a/x.css";', options: [{ deprecated: { a: 'package', 'a/x.css': 'file' } }], errors: [{ messageId: 'deprecated', data: { source: 'a/x.css', reason: 'file' } }] },
     { code: 'import x from "left-pad";', options: [{ deprecated: { 'left-pad': 'use padStart' } }], errors: [{ messageId: 'deprecated' }] },
   ],
 });
