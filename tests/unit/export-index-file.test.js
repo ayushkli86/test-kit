@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { buildPublishIndex, previewPathOk } from '../../src/export/index-file.js';
 import { summarizeReport } from '../../src/query/summary.js';
 import { parseIndex } from '../../frontend/src/state/index-list.js';
-import { parseIndex as parseIndexNext } from '../../frontend-next/src/state/index-list.js';
 
 const NOW = new Date('2026-10-20T12:00:00.000Z');
 const H1 = 'sha256:' + 'a'.repeat(64);
@@ -251,11 +250,11 @@ test('the title of a pair of one side is the side and the labels, else the side 
   assert.equal(title(' Release 4.1 ', 'after'), 'local: Release 4.1 → after');
   for (const bad of ['', undefined, 7, 'L'.repeat(81), 'x\u200by']) assert.equal(title('before', bad), 'local', String(bad));
   assert.equal(title('v1', 'v2', 'x\u0007y'), null, 'a side that is no name gives no title');
-  // Both viewers accept the longest title.
+  // The viewer accepts the longest title.
   const longest = title('a'.repeat(80), 'b'.repeat(80), 's'.repeat(80));
   assert.equal(longest.length, 245);
   const index = build({ runs: [], reports: [{ id: 'r1', value: v2({ runs: [{ id: 'a', side: 's'.repeat(80), label: 'a'.repeat(80) }, { id: 'b', side: 's'.repeat(80), label: 'b'.repeat(80) }] }) }] });
-  for (const parse of [parseIndex, parseIndexNext]) assert.equal(parse(index).reports[0].title, longest);
+  assert.equal(parseIndex(index).reports[0].title, longest);
 });
 
 test('only the named running run has a progress, never an unreadable one (R10.13, R10.24)', () => {
