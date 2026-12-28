@@ -66,14 +66,16 @@ const hasEntry = (report, finding) => (Array.isArray(report?.allowlist) ? report
 	&& entry.targetId === finding.targetId && entry.fingerprint === finding.evidenceFingerprint);
 
 // The side of the re-capture (R10.40): the compared side, or the other side when the compared one is a design, which no
-// browser captures (R8.15). `run` takes the side `local` without it, which can be another side. SIDE stays a placeholder.
-function captureSide(report) {
-	const { bRunId, aRunId } = report?.pair ?? {};
+// browser captures (R8.15). `run` takes the side `local` without it, which can be another side, so a side that no command
+// can name gives a reason and no command (R10.41).
+function captureSide(report, unsafe) {
 	const design = designSides(report);
-	if (design.a && design.b) return 'SIDE';
-	const id = report?.pair ? (design.b ? aRunId : bRunId) : report?.subject?.runId;
+	if (design.a && design.b) return { reason: 'Both sides are designs, which no browser captures. Import the design again (R8.15).' };
+	const id = report?.pair ? (design.b ? report.pair.aRunId : report.pair.bRunId) : report?.subject?.runId;
 	const run = Array.isArray(report?.runs) ? report.runs.find((item) => item?.id === id) : null;
-	return plainId(run?.side) ?? 'SIDE';
+	if (run?.side == null) return { reason: 'The report does not name the side of this run, so the viewer copies no command for it.' };
+	const side = plainId(run.side);
+	return side ? { side } : { reason: unsafe };
 }
 
 /**
@@ -176,7 +178,10 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 
 	unsure.push(action('pass', 'Pass on', 'link', link ? [link] : [], noLink));
 	if (item?.viewportId == null) unsureNotes.push('Noise or unstable captures one viewport again, and this item has none.');
-	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --side ${captureSide(report)} --target ${target} --viewport ${viewport}`] : [], unsafe));
+	else {
+		const again = captureSide(report, unsafe);
+		unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport && again.side ? [`test-kit run --config FILE --side ${again.side} --target ${target} --viewport ${viewport}`] : [], again.reason ?? unsafe));
+	}
 	// R10.40: the group says why an action is absent. These lines name the actions of another kind of finding.
 	if (findings.length) {
 		if (!layout && !relative.length) okNotes.push('Known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).');
