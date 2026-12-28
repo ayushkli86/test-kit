@@ -37,7 +37,7 @@ describe('Decision group (R10.40, R10.41)', () => {
 		expect(line({ pair: undefined, subject: { runId: b.id }, runs: [{ ...b, side: 'stage' }] })).toContain(' --side stage ');
 		const refused = [...['x; rm', '--ddev', ['x']].map((side) => [{ runs: [a, { ...b, side }] }, /not a plain id/]),
 			...[null, undefined].map((side) => [{ runs: [a, { ...b, side }] }, /does not name the side/]),
-			[{ runs: undefined }, /does not name the side/], [{ runs: [{ ...design, id: a.id }, design] }, /Both sides are designs/]];
+			[{ runs: undefined }, /does not name the side/], [{ runs: [{ ...design, id: a.id }, design] }, /only a design/], [{ pair: undefined, subject: { runId: b.id }, runs: [design] }, /only a design/]];
 		for (const [change, reason] of refused) {
 			expect(noise(change).lines).toEqual([]);
 			expect(noise(change).reason).toMatch(reason);

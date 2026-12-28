@@ -69,9 +69,10 @@ const hasEntry = (report, finding) => (Array.isArray(report?.allowlist) ? report
 // browser captures (R8.15). `run` takes the side `local` without it, which can be another side, so a side that no command
 // can name gives a reason and no command (R10.41).
 function captureSide(report, unsafe) {
-	const design = designSides(report);
-	if (design.a && design.b) return { reason: 'Both sides are designs, which no browser captures. Import the design again (R8.15).' };
-	const id = report?.pair ? (design.b ? report.pair.aRunId : report.pair.bRunId) : report?.subject?.runId;
+	const isDesign = (id) => designSides({ runs: report?.runs, pair: { bRunId: id } }).b;
+	const ids = report?.pair ? [report.pair.bRunId, report.pair.aRunId] : [report?.subject?.runId];
+	const id = ids.find((item) => !isDesign(item));
+	if (ids.every(isDesign)) return { reason: 'This result has no side that a browser captures, only a design. Import the design again (R8.15).' };
 	const run = Array.isArray(report?.runs) ? report.runs.find((item) => item?.id === id) : null;
 	if (run?.side == null) return { reason: 'The report does not name the side of this run, so the viewer copies no command for it.' };
 	const side = plainId(run.side);
