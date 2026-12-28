@@ -24,8 +24,19 @@ describe('Decision group (R10.40, R10.41)', () => {
 		]);
 		expect(action(group, 'known').lines).toEqual(['test-kit record-known reports/rep2/report.json --config FILE --target home --viewport desktop --artifact screenshot --cause ID --reason TEXT']);
 		expect(action(group, 'fix').lines).toEqual([`${PAGE}#r-rep2/evidence/home/desktop/screenshot`]);
-		expect(action(group, 'noise').lines).toEqual(['test-kit run --config FILE --target home --viewport desktop']);
+		expect(action(group, 'noise').lines).toEqual(['test-kit run --config FILE --side local --target home --viewport desktop']);
 		expect(group.keys).toEqual({ 1: 'known', 2: 'fix', 3: 'pass', 4: 'noise' });
+	});
+	it('captures the compared side again, never a design, and leaves a placeholder for a side that no command may carry', () => {
+		const line = (change) => action(decisionGroup({ ...report, ...change }, shot, opts), 'noise').lines[0];
+		const [a, b] = report.runs;
+		const design = { ...b, side: 'mock', settings: { sides: { mock: { kind: 'design' } } } };
+		expect(line({ runs: [a, { ...b, side: 'stage' }] })).toContain(' --side stage ');
+		expect(line({ runs: [{ ...a, side: 'stage' }, design] })).toContain(' --side stage ');
+		expect(line({ pair: undefined, subject: { runId: b.id }, runs: [{ ...b, side: 'stage' }] })).toContain(' --side stage ');
+		for (const side of ['x; rm', '--ddev', null, undefined]) expect(line({ runs: [a, { ...b, side }] })).toContain(' --side SIDE ');
+		expect(line({ runs: undefined })).toContain(' --side SIDE ');
+		expect(line({ runs: [{ ...design, id: a.id }, design] })).toContain(' --side SIDE ');
 	});
 	it('offers Allowlist entry for an absolute finding, one line per finding with its fingerprint (R9.12)', () => {
 		const content = { targetId: 'home', viewportId: 'desktop', artifact: 'content' };

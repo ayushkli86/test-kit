@@ -7,6 +7,7 @@ import { findingBasis } from '../../../src/report/catalog.js';
 import { PART, PROPERTY } from '../../../src/layout/compare.js';
 import { isHash } from '../../../src/rules/model.js';
 import { relativePath } from '../../../src/report/safe.js';
+import { designSides } from './evidence-model.js';
 import { evidenceHref, exactHref, findingsOmitted, omittedText } from './decide-model.js';
 
 // R10.41: 1 to 160 ASCII characters, the first a letter, a digit, `_` or `@`, so a value never reads as a flag.
@@ -63,6 +64,17 @@ const hasDecision = (report, finding) => (Array.isArray(report?.decisions) ? rep
 // and `record-allowed` refuses a second one.
 const hasEntry = (report, finding) => (Array.isArray(report?.allowlist) ? report.allowlist : []).some((entry) => entry?.checkId === finding.checkId
 	&& entry.targetId === finding.targetId && entry.fingerprint === finding.evidenceFingerprint);
+
+// The side of the re-capture (R10.40): the compared side, or the other side when the compared one is a design, which no
+// browser captures (R8.15). `run` takes the side `local` without it, which can be another side. SIDE stays a placeholder.
+function captureSide(report) {
+	const { bRunId, aRunId } = report?.pair ?? {};
+	const design = designSides(report);
+	if (design.a && design.b) return 'SIDE';
+	const id = report?.pair ? (design.b ? aRunId : bRunId) : report?.subject?.runId;
+	const run = Array.isArray(report?.runs) ? report.runs.find((item) => item?.id === id) : null;
+	return plainId(run?.side) ?? 'SIDE';
+}
 
 /**
  * The decision group of one item (one scope: target, viewport, artifact) of a report (R10.40): three groups with their
@@ -164,7 +176,7 @@ export function decisionGroup(report, item, { source = null, page = '', reportId
 
 	unsure.push(action('pass', 'Pass on', 'link', link ? [link] : [], noLink));
 	if (item?.viewportId == null) unsureNotes.push('Noise or unstable captures one viewport again, and this item has none.');
-	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --target ${target} --viewport ${viewport}`] : [], unsafe));
+	else unsure.push(action('noise', 'Noise or unstable', 're-capture', target && viewport ? [`test-kit run --config FILE --side ${captureSide(report)} --target ${target} --viewport ${viewport}`] : [], unsafe));
 	// R10.40: the group says why an action is absent. These lines name the actions of another kind of finding.
 	if (findings.length) {
 		if (!layout && !relative.length) okNotes.push('Known difference applies to a relative check only; an absolute finding uses the allowlist (R9.12).');
