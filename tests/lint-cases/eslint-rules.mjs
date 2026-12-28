@@ -63,6 +63,7 @@ ruleTester.run('no-deprecated-dependency', plugin.rules['no-deprecated-dependenc
     // No package name to read.
     { code: 'const x = 1; export { x }; export const y = 2;' },
     { code: 'const name = "jquery"; import(name);' },
+    { code: 'const name = "x"; import(`jquery/${name}`);' },
   ],
   invalid: [
     { code: 'import tippy from "tippy.js";', errors: [{ messageId: 'deprecated', data: { source: 'tippy.js', reason: 'Tippy.js is archived. Use @floating-ui/dom + an x-tooltip directive.' } }] },
@@ -75,6 +76,7 @@ ruleTester.run('no-deprecated-dependency', plugin.rules['no-deprecated-dependenc
     { code: 'import "a/sub/y.js";', options: [{ deprecated: { 'a/sub': 'folder', a: 'package' } }], errors: [{ messageId: 'deprecated', data: { source: 'a/sub/y.js', reason: 'folder' } }] },
     // Every form of an import.
     { code: 'import("tippy.js/dist/tippy.css");', errors: [{ messageId: 'deprecated' }] },
+    { code: 'import(`jquery`);', errors: [{ messageId: 'deprecated', data: { source: 'jquery', reason: 'jQuery is retired. Use vanilla DOM + Alpine directives.' } }] },
     { code: 'export { default } from "jquery";', errors: [{ messageId: 'deprecated' }] },
     { code: 'export * from "jquery";', errors: [{ messageId: 'deprecated' }] },
     { code: 'import x from "left-pad";', options: [{ deprecated: { 'left-pad': 'use padStart' } }], errors: [{ messageId: 'deprecated' }] },

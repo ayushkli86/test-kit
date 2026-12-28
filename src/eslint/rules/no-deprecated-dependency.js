@@ -61,7 +61,10 @@ export default {
 		const names = Object.keys(deprecated).sort((a, b) => b.length - a.length);
 
 		function check(node) {
-			const source = node.source?.value;
+			// A template literal without a variable is a plain string: import(`jquery`).
+			const source = node.source?.type === "TemplateLiteral" && node.source.expressions.length === 0
+				? node.source.quasis[0].value.cooked
+				: node.source?.value;
 			if (typeof source !== "string") {
 				return; // `export { x }`, or `import(variable)`.
 			}
