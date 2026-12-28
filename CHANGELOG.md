@@ -73,7 +73,7 @@ Versions follow semver. Each release uses an immutable git tag.
 
 ### Fixed
 
-- The ESLint rule `portadesign/no-deprecated-dependency` also reports an import of a file inside a retired package (`tippy.js/dist/tippy.css`). An entry for that very file wins over the package. A project that imports such a file gets a new error (R13.40).
+- The ESLint rule `portadesign/no-deprecated-dependency` also reports a file inside a retired package (`tippy.js/dist/tippy.css`), a dynamic `import()` and `export ... from`. The longest entry of the list wins. A project that has such an import gets a new error (R13.40). Migration: replace the import, or disable the rule for that line with the reason.
 - Home thumbnail (R10.13, #563): `preview.focus` is the centre of the topmost region with at least 10 % of the changed pixels of the largest region. Content that is inserted in a tall page shifts the rest down, and the thumbnail no longer shows that rest. The cards of the 2.0 viewer use the same point.
 - Allowlist file (R9.12, #552): the reader refuses a symbolic link, a FIFO, a device and a directory before any read, as the decisions and standing files do. A FIFO at the allowlist path no longer hangs `diff`, `after` or `record-allowed`.
 - `record-known --standing --help` shows the help (#564). A command followed only by flags and then `--help` or `-h` shows the help, as `record-known --help` does.

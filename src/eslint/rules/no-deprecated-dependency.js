@@ -57,22 +57,30 @@ export default {
 		const options = context.options[0] || {};
 		const deprecated = options.deprecated || DEFAULT_DEPRECATED;
 
+		// The longest entry wins, so the order of the entries does not matter.
+		const names = Object.keys(deprecated).sort((a, b) => b.length - a.length);
+
+		function check(node) {
+			const source = node.source?.value;
+			if (typeof source !== "string") {
+				return; // `export { x }`, or `import(variable)`.
+			}
+			// A file inside the package counts too: `tippy.js/dist/tippy.css`.
+			const name = names.find((key) => source === key || source.startsWith(`${key}/`));
+			if (name) {
+				context.report({
+					node,
+					messageId: "deprecated",
+					data: { source, reason: deprecated[name] },
+				});
+			}
+		}
+
 		return {
-			ImportDeclaration(node) {
-				const source = node.source.value;
-				// A file inside the package counts too: `tippy.js/dist/tippy.css`.
-				// An entry for that very file wins.
-				const name = Object.hasOwn(deprecated, source)
-					? source
-					: Object.keys(deprecated).find((key) => source.startsWith(`${key}/`));
-				if (name) {
-					context.report({
-						node,
-						messageId: "deprecated",
-						data: { source, reason: deprecated[name] },
-					});
-				}
-			},
+			ImportDeclaration: check,
+			ImportExpression: check,
+			ExportNamedDeclaration: check,
+			ExportAllDeclaration: check,
 		};
 	},
 };
