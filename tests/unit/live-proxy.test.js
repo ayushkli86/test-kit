@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { EventEmitter } from 'node:events';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -275,6 +276,34 @@ test('a bodiless HTML response gets no script and does not spend the storage cle
   } finally {
     await live.close();
     side.close();
+  }
+});
+
+test('an invalid upstream status is converted to 502 without stopping the live proxy', async () => {
+  const originalRequest = http.request;
+  const live = await startLiveProxies({ sides: { a: { origin: 'http://invalid-status.test' } } }, { viewerOrigin: 'http://127.0.0.1:6000' });
+  http.request = function (url, options, callback) {
+    if (url.hostname !== 'invalid-status.test') return originalRequest.call(this, url, options, callback);
+    const upstream = new EventEmitter();
+    upstream.end = () => queueMicrotask(() => {
+      const incoming = new EventEmitter();
+      incoming.statusCode = 1000;
+      incoming.headers = {};
+      incoming.destroy = () => {};
+      upstream.emit('response', incoming);
+    });
+    upstream.destroy = () => {};
+    return upstream;
+  };
+  try {
+    const response = await get(live.origins.a, '/');
+    assert.equal(response.status, 502);
+    assert.equal(response.body, 'INVALID_UPSTREAM_STATUS');
+    http.request = originalRequest;
+    assert.equal((await get(live.origins.a, '/')).status, 502);
+  } finally {
+    http.request = originalRequest;
+    await live.close();
   }
 });
 
