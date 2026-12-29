@@ -64,6 +64,16 @@ test('untrusted text: control characters become spaces, URLs keep the origin onl
   }
 });
 
+test('page-error stack scanning stays linear across large runs of blank lines', () => {
+  const log = createConsoleLog();
+  const stack = `Error: hostile page\n${'\n'.repeat(100_000)}`;
+  recordPageError(log, { message: 'page failed', stack });
+  const item = consoleRecord(log).items[0];
+  assert.equal(item.kind, 'pageerror');
+  assert.equal(item.text, 'page failed');
+  assert.equal(item.source, null);
+});
+
 test('the console log keeps error and warning messages, page errors and failed requests, bounded (R6.65)', () => {
   const log = createConsoleLog();
   recordConsoleMessage(log, { type: 'log', text: 'not kept', url: 'http://127.0.0.1:1/' });

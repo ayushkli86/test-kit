@@ -44,8 +44,11 @@ export function recordConsoleMessage(log, { type, text, url }) {
 // V8 starts the stack with the name and the message, so a URL in the message is skipped: the search starts at the first
 // frame line (`    at ...`).
 export function recordPageError(log, { message, stack }) {
-  const frames = typeof stack === 'string' ? stack.slice(Math.max(0, stack.search(/^\s+at\s/m))) : '';
-  const first = typeof stack === 'string' && /^\s+at\s/m.test(stack) ? frames.match(/\bhttps?:\/\/[^\s)]+/i)?.[0] ?? null : null;
+  // Do not let `\s` consume line breaks here: a stack with many blank lines
+  // would make the multiline search retry across the remaining suffixes.
+  const frame = typeof stack === 'string' ? stack.search(/^[ \t]+at[ \t]+/m) : -1;
+  const frames = frame >= 0 ? stack.slice(frame) : '';
+  const first = frame >= 0 ? frames.match(/\bhttps?:\/\/[^\s)]+/i)?.[0] ?? null : null;
   add(log, { kind: 'pageerror', text: messageText(message, MAX_TEXT) ?? '', source: originOf(first) });
 }
 
