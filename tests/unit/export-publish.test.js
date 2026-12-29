@@ -25,10 +25,12 @@ async function fixture(t) {
     await writeFile(join(local, 'runs', id, 'run.json'), JSON.stringify({ at, settingsHash, state: 'complete', settings: { targets: [{ id: 'home' }] } }));
   };
   // `shot`: 'ok' writes the PNG, 'missing' leaves it out, 'escape' links it outside the report, 'none' lists no evidence.
-  const addReport = async (id, { shot = 'ok', generated = '2026-01-03T00:00:00.000Z' } = {}) => {
+  const addReport = async (id, { shot = 'ok', generated = '2026-01-03T00:00:00.000Z', trace = false } = {}) => {
     const reportDir = join(local, 'reports', id);
     await mkdir(join(reportDir, 'shots'), { recursive: true });
+    const provenance = { tool: 'fixture', version: '1', settingsHash: 'fixture' };
     const artifacts = shot === 'none' ? {} : { screenshot: { a: { src: 'shots/a.png' } } };
+    if (trace) artifacts.behavior = { state: 'complete', a: { src: 'behavior.json', ...provenance }, b: { src: 'behavior.json', ...provenance }, diff: { src: 'behavior.json', changed: false, ...provenance } };
     await writeFile(join(reportDir, 'report.json'), JSON.stringify({
       schemaVersion: 2,
       meta: { generated, matchBelow: 3, viewports: [{ id: 'mobile' }] },
@@ -38,6 +40,11 @@ async function fixture(t) {
       causes: [], findings: [], rules: {},
     }));
     if (shot === 'ok') await writeFile(join(reportDir, 'shots/a.png'), Buffer.from('png-bytes'));
+    if (trace) {
+      await writeFile(join(reportDir, 'behavior.json'), JSON.stringify({ state: 'complete', changed: false, steps: [], traceA: 'runs/a/trace.zip', traceB: 'runs/b/trace.zip' }));
+      await mkdir(join(reportDir, 'runs/a'), { recursive: true }); await mkdir(join(reportDir, 'runs/b'), { recursive: true });
+      await writeFile(join(reportDir, 'runs/a/trace.zip'), 'session-cookie-a'); await writeFile(join(reportDir, 'runs/b/trace.zip'), 'session-cookie-b');
+    }
     if (shot === 'escape') {
       await writeFile(join(root, 'outside.png'), 'secret');
       await symlink(join(root, 'outside.png'), join(reportDir, 'shots/a.png'));
@@ -114,6 +121,21 @@ test('first publish creates the directory with marker, viewer, index, runs and r
   assertIndexSchema(index, await listing(f.dir));
   assert.equal(index.generatedAt, '2026-10-20T12:00:00.000Z');
   assert.deepEqual(index.reports, [{ id: 'rep-1', kind: 'update', createdAt: '2026-01-03T00:00:00.000Z', settingsHash: H1, path: 'reports/rep-1/report.json', targets: 1, viewports: 1, summary: { unexplained: 0, explained: 0, match: 1, oracle: 0, unclassified: 0, incomplete: 0 } , title: null, preview: null }]);
+});
+
+
+test('publish excludes Playwright traces and strips their sidecar references', async t => {
+  const f = await fixture(t);
+  await f.addReport('rep-trace', { trace: true });
+  await publishHistory(f.base);
+  const report = await readJson(join(f.dir, 'reports/rep-trace/report.json'));
+  const sidecar = report.entries[0].viewports[0].artifacts.behavior.diff.src;
+  const detail = await readJson(join(f.dir, 'reports/rep-trace', sidecar));
+  assert.equal(Object.hasOwn(detail, 'traceA'), false);
+  assert.equal(Object.hasOwn(detail, 'traceB'), false);
+  const names = await tree(f.dir);
+  assert.equal(names.some(name => name.endsWith('.zip')), false);
+  assert.equal((await readFile(join(f.dir, 'reports/rep-trace', sidecar), 'utf8')).includes('session-cookie'), false);
 });
 
 test('index.json differs from the viewer copy of report export: one shared viewer, no viewer in a report', async t => {

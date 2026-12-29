@@ -22,7 +22,7 @@ export async function boundedRead(file, maxBytes = MAX_BYTES) {
 }
 
 
-export async function reportFiles(report, reportRoot) {
+export async function reportFiles(report, reportRoot, { includeTraces = true } = {}) {
 	const assets = new Set();
 	const sidecars = new Map();
 	const attachments = new Set();
@@ -47,7 +47,9 @@ export async function reportFiles(report, reportRoot) {
       const src = result?.evidence?.screenshot;
       if (relativePath(src) && src.endsWith('.png')) assets.add(src);
     }
-    for (const src of [detail.traceA, detail.traceB]) if (relativePath(src) && src.endsWith('.zip')) attachments.add(src);
+    if (includeTraces) {
+      for (const src of [detail.traceA, detail.traceB]) if (relativePath(src) && src.endsWith('.zip')) attachments.add(src);
+    }
   }
 	for (const entry of report.entries) for (const row of entry.viewports) for (const side of ['a', 'b']) {
 		const reports = row.artifacts?.lighthouse?.[side]?.reports;

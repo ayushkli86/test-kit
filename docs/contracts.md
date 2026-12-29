@@ -300,7 +300,10 @@ prove success. Browser and viewport incompatibility suppress comparison claims,
 even when a step or recording fails. A timeout closes the browser context.
 
 The report indexes bounded A/B step comparison sidecars. Indexed screenshots
-and traces stay local. ZIP traces are served as attachments. A behavior query
+and traces stay local. ZIP traces are served as attachments by the loopback
+viewer only; `report --export` and `history --publish` omit trace files and
+remove trace references from exported sidecars. Traces can contain session
+cookies and request headers. A behavior query
 bounds steps by count and serialized size and records omissions.
 
 ## Opt-in Lighthouse extension (v0.2.0)

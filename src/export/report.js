@@ -10,7 +10,9 @@ const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 function rewrite(value, paths, field = '', parent = '') {
 	if (typeof value === 'string') return (['src', 'screenshot', 'traceA', 'traceB', 'json', 'html', 'evidence'].includes(field) || (parent === 'shots' && ['target', 'render', 'diff'].includes(field))) ? paths.get(value) ?? value : value;
 	if (Array.isArray(value)) return value.map(item => rewrite(item, paths, field, parent));
-	if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewrite(item, paths, key, field)]));
+	if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value)
+		.filter(([key]) => key !== 'traceA' && key !== 'traceB')
+		.map(([key, item]) => [key, rewrite(item, paths, key, field)]));
 	return value;
 }
 
@@ -21,7 +23,9 @@ export async function prepareReportEvidence(reportPath) {
 	const original = JSON.parse(await boundedRead(source));
 	let adapted;
 	try { adapted = adaptReport(original); } catch (error) { error.code = 'EINVALIDREPORT'; throw error; }
-	const files = await reportFiles(adapted, root);
+	// Traces contain session cookies and request headers. They remain available
+	// to the loopback viewer, but must never leave the machine in an export or publish.
+	const files = await reportFiles(adapted, root, { includeTraces: false });
 	const paths = new Map([...files].map(([src, descriptor]) => {
 		const extension = descriptor.type === 'image/png' ? '.png' : descriptor.type === 'application/zip' ? '.zip' : descriptor.type === 'application/json' ? '.json' : descriptor.attachment ? '.html.txt' : '.txt';
 		return [src, 'evidence/' + createHash('sha256').update(src).digest('hex') + extension];
