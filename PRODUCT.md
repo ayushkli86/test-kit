@@ -49,7 +49,7 @@ The tool measures and reports. It does not gate and does not fix (N1, N4). A mis
 
 ## Brand Commitments
 
-The name is `test kit`. The viewer shows a `tk` mark and the project name. No other identity commitment is recorded.
+The name is `test kit`. The viewer shows a `tk` mark, and the project name when a loaded file holds it (R10.22). No other identity commitment is recorded.
 
 ## Evidence on Hand
 
