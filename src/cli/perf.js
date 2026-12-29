@@ -7,6 +7,7 @@ import { ensureDefaultRunsIgnore } from '../config/store.js';
 import { loadConfig, settingsHash } from '../config/index.js';
 import { createRunId, ddevMatchesOrigin, ddevStatusProblem } from '../capture/helpers.js';
 import { runPerformance, evaluateBudgets } from '../perf/index.js';
+import { safeErrorDiagnostic } from '../errors/diagnostic.js';
 
 import { planPerfCommand } from '../perf/plan.js';
 export { planPerfCommand } from '../perf/plan.js';
@@ -93,7 +94,7 @@ export async function runPerfCommand(options = {}, dependencies = {}) {
       name: artifact.tool, version: artifact.version, settingsHash: artifact.settingsHash, browserVersion: artifact.browserVersion, artifact: 'lighthouse' }])).values()];
     if (run.captures.length === plan.targets.length && run.captures.every(capture => capture.state === 'captured')) run.state = 'complete';
   } catch (error) {
-    run.error = { code: 'PERFORMANCE_COMMAND_FAILED', message: error.message };
+    run.error = { code: 'PERFORMANCE_COMMAND_FAILED', message: safeErrorDiagnostic(error) };
     run.captures = plan.targets.map(target => ({ targetId: target.id, viewportId: plan.viewport.id, state: 'failed', error: run.error,
       artifacts: { lighthouse: { kind: 'lighthouse', state: 'failed', tool: 'lighthouse', version, settingsHash: hash, browserVersion: 'unknown', error: run.error } } }));
   }

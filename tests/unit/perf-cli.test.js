@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runPerfCommand } from '../../src/cli/perf.js';
 import { planPerfCommand } from '../../src/perf/plan.js';
 const config = { sides: { local: { origin: 'http://localhost:8080' }, other: { origin: 'https://localhost:8443' } },
   targets: [{ id: 'home', kind: 'page', path: '/', paths: { local: '/local-home' } }, { id: 'button', kind: 'component', path: '/' }],
@@ -52,4 +56,26 @@ test('performance fails for a target with a null path on its side (R5.19, #414)'
   const skipped = { ...config, targets: [{ id: 'home', kind: 'page', path: '/', paths: { other: null } }] };
   assert.throws(() => planPerfCommand(skipped, { side: 'other', targetIds: ['home'] }), /does not run on side other/);
   assert.equal(planPerfCommand(skipped, { side: 'local', targetIds: ['home'] }).urls[0].url, 'http://localhost:8080/');
+});
+
+
+test('performance command stores a process error code instead of its local path', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'test-kit-perf-error-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const configPath = join(root, 'test-kit.config.json');
+  const { writeFile } = await import('node:fs/promises');
+  await writeFile(configPath, JSON.stringify({
+    schemaVersion: 1,
+    sides: { local: { origin: 'http://localhost:8080' } },
+    targets: [{ id: 'home', kind: 'page', path: '/' }],
+    viewports: [{ id: 'desktop', width: 1280, height: 900 }],
+  }));
+  const secretPath = join(root, 'private', 'session.json');
+  const result = await runPerfCommand({ configPath, baseDir: root, side: 'local', targetIds: ['home'] }, {
+    runPerformance: async () => { throw Object.assign(new Error(`EACCES: permission denied, open '${secretPath}'`), { code: 'EACCES' }); },
+  });
+  assert.equal(result.output.error.message, 'EACCES');
+  const manifest = JSON.parse(await readFile(result.output.manifestPath, 'utf8'));
+  assert.equal(manifest.error.message, 'EACCES');
+  assert.doesNotMatch(JSON.stringify(manifest), /private\/session\.json/);
 });

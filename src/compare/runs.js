@@ -34,6 +34,7 @@ import { allowlistForReport, normalizeAllowlist } from '../allowlist/model.js';
 import { normalizeDecisions, decisionsForReport, decisionLabel } from '../decisions/model.js';
 import { decisionFingerprint, checkFingerprints } from '../decisions/fingerprint.js';
 import { normalizeStanding, standingForReport } from '../standing/model.js';
+import { safeErrorDiagnostic } from '../errors/diagnostic.js';
 
 // The text of a status finding: each differing field with both values, bounded in size.
 // A path is cut around the first character where A and B differ. A chain shows the steps around its first differing step.
@@ -337,7 +338,7 @@ export async function compareRuns({ runsRoot, runA: aId, runB: bId, outputDir, k
 					row.artifacts.screenshot[key] = { src, kind: 'screenshot', tool: tool.name, version: tool.version, settingsHash: tool.settingsHash };
 					images.push(image);
 				} catch (error) {
-					row.state = 'failed'; row.diagnostic = String(error.message); images.push(null);
+					row.state = 'failed'; row.diagnostic = safeErrorDiagnostic(error); images.push(null);
 				}
 			}
 			if (row.state === 'complete' && images.every(Boolean)) {
