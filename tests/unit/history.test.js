@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { scanHistory, renderHistory, renderRunFeedback } from '../../src/history/index.js';
+import { scanHistory, renderHistory, renderRunFeedback, escapeHtml } from '../../src/history/index.js';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'test-kit-history-'));
@@ -35,6 +35,20 @@ test('history escapes metadata and accepts malformed display fields', () => {
   assert.ok(html.includes('&lt;img src=x&gt;'));
   assert.ok(!html.includes('<script>'));
   assert.ok(html.includes('/report/pair-a'));
+});
+
+test('history treats non-primitive display fields as empty text', () => {
+  const malformed = { toString: 1 };
+  assert.equal(escapeHtml(malformed), '');
+  assert.equal(escapeHtml(['not', 'text']), '');
+  assert.equal(escapeHtml(42), '42');
+  assert.equal(escapeHtml(false), 'false');
+  const html = renderHistory({
+    runs: [{ id: 'run-a', value: { label: malformed, at: malformed, state: 'complete' } }],
+    reports: [{ id: 'report-a', value: { meta: { title: malformed, generated: malformed }, findings: [] } }],
+  });
+  assert.ok(html.includes('/run/run-a'));
+  assert.ok(html.includes('/report/report-a'));
 });
 
 test('standalone feedback escapes findings, bounds output, and retains absent feedback', () => {

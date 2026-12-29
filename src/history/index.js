@@ -9,7 +9,10 @@ export { MAX_INDEX_FILE_BYTES };
 import { DEFAULT_STORE } from '../config/store.js';
 
 export { validId };
-export function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+export function escapeHtml(value) {
+  const safe = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
+  return safe.replace(/[&<>\"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[c]));
+}
 async function evidencePath(base, id, filename) {
   if (!validId(id)) throw new Error('Invalid evidence ID.');
   const root = await realpath(base);
