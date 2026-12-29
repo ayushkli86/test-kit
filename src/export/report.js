@@ -8,7 +8,9 @@ import { boundedRead, reportFiles, readReportFile } from '../server/files.js';
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 function rewrite(value, paths, field = '', parent = '') {
-	if (typeof value === 'string') return (['src', 'screenshot', 'traceA', 'traceB', 'json', 'html', 'evidence'].includes(field) || (parent === 'shots' && ['target', 'render', 'diff'].includes(field))) ? paths.get(value) ?? value : value;
+	// R6.3: a trace stays local. It holds cookies and request headers (#675).
+	if (field === 'traceA' || field === 'traceB') return null;
+	if (typeof value === 'string') return (['src', 'screenshot', 'json', 'html', 'evidence'].includes(field) || (parent === 'shots' && ['target', 'render', 'diff'].includes(field))) ? paths.get(value) ?? value : value;
 	if (Array.isArray(value)) return value.map(item => rewrite(item, paths, field, parent));
 	if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewrite(item, paths, key, field)]));
 	return value;
@@ -22,8 +24,9 @@ export async function prepareReportEvidence(reportPath) {
 	let adapted;
 	try { adapted = adaptReport(original); } catch (error) { error.code = 'EINVALIDREPORT'; throw error; }
 	const files = await reportFiles(adapted, root);
+	for (const [src, descriptor] of files) if (descriptor.type === 'application/zip') files.delete(src);
 	const paths = new Map([...files].map(([src, descriptor]) => {
-		const extension = descriptor.type === 'image/png' ? '.png' : descriptor.type === 'application/zip' ? '.zip' : descriptor.type === 'application/json' ? '.json' : descriptor.attachment ? '.html.txt' : '.txt';
+		const extension = descriptor.type === 'image/png' ? '.png' : descriptor.type === 'application/json' ? '.json' : descriptor.attachment ? '.html.txt' : '.txt';
 		return [src, 'evidence/' + createHash('sha256').update(src).digest('hex') + extension];
 	}));
 	return { root, original, report: adapted, files, paths };

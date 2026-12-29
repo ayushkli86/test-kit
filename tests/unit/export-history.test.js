@@ -32,6 +32,14 @@ test('history snapshot has relative feedback links and escaped partial-run metad
   assert.ok(await readFile(join(options.local, 'runs/run-a/run.json')));
 });
 
+test('a malformed record does not hide the other runs (#679)', async t => {
+  const options = await fixture(t);
+  await mkdir(join(options.local, 'runs/run-b'));
+  await writeFile(join(options.local, 'runs/run-b/run.json'), JSON.stringify({ label: { toString: 1, valueOf: 1 }, state: 'partial', at: { toString: 1 } }));
+  await exportHistory(options);
+  assert.ok((await readFile(join(options.outputDir, 'index.html'), 'utf8')).includes('&lt;unsafe&gt;'));
+});
+
 test('history export does not overwrite an existing destination or write inside its store', async t => {
   const options = await fixture(t);
   await mkdir(options.outputDir);

@@ -5,6 +5,12 @@ export function relativePath(value) {
 	return value;
 }
 
+// The text of an error for a stored record. A message of the system names an absolute local path, so only its code stays (#677).
+export function errorText(error) {
+	if (typeof error?.syscall !== 'string') return String(error?.message ?? error);
+	return `A file system or process error (${/^[A-Z][A-Z0-9_]{0,63}$/.test(error.code) ? error.code : 'UNKNOWN'}).`;
+}
+
 export function sameOriginUrl(value, base) {
 	if (typeof value !== 'string' || /[\u0000-\u0020\u007f\\]/.test(value) || value.startsWith('//')) return null;
 	try {

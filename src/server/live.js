@@ -38,6 +38,8 @@ function handler({ side, sideOrigin, viewerOrigin, state, limits }) {
     res.on('close', () => { done(); upstream.destroy(); });
     upstream.on('error', (error) => { done(); plain(res, 502, String(error.code ?? 'UPSTREAM_ERROR')); });
     upstream.on('response', (incoming) => {
+      // `writeHead` throws on a status outside this range, and a throw here ends the process (#678).
+      if (incoming.statusCode < 200 || incoming.statusCode > 999) { done(); incoming.destroy(); plain(res, 502, 'INVALID_STATUS'); return; }
       const page = req.method === 'GET' && isHtmlPage(incoming.statusCode, incoming.headers);
       const html = page && plainBody(incoming.headers);
       const clearStorage = page && !state.cleared;

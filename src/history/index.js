@@ -9,7 +9,8 @@ export { MAX_INDEX_FILE_BYTES };
 import { DEFAULT_STORE } from '../config/store.js';
 
 export { validId };
-export function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Stored records are untrusted: `String` throws on an object with its own `toString` (#679).
+export function escapeHtml(value) { return (['string', 'number', 'boolean'].includes(typeof value) ? String(value) : '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 async function evidencePath(base, id, filename) {
   if (!validId(id)) throw new Error('Invalid evidence ID.');
   const root = await realpath(base);
